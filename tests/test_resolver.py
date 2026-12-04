@@ -1,3 +1,4 @@
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,11 @@ def test_map_path(relative: str, immich_library_path: str, expected: str) -> Non
     assert map_path(relative, immich_library_path) == expected
 
 
+def test_map_path_normalizes_to_nfc() -> None:
+    nfd = unicodedata.normalize("NFD", "Paříž/a.jpg")
+    assert map_path(nfd, "/ext/") == unicodedata.normalize("NFC", "/ext/Paříž/a.jpg")
+
+
 IMMICH_URL = "http://immich.test"
 API = f"{IMMICH_URL}/api"
 
@@ -42,6 +48,26 @@ async def test_single_match(client: ImmichClient) -> None:
     )
     result, _ = await resolve_paths({"a.jpg"}, ["/ext/"], client)
     assert result == {"a.jpg": "asset-1"}
+
+
+@respx.mock
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("catalog_form", "immich_form"),
+    [("NFD", "NFC"), ("NFC", "NFD")],
+    ids=["nfd-catalog", "nfd-immich"],
+)
+async def test_unicode_normalization_match(
+    client: ImmichClient, catalog_form: str, immich_form: str
+) -> None:
+    folder = unicodedata.normalize(immich_form, "/ext/Paříž")
+    _mock_folders(
+        [folder],
+        {folder: [{"id": "asset-1", "originalPath": f"{folder}/a.jpg"}]},
+    )
+    relative = unicodedata.normalize(catalog_form, "Paříž/a.jpg")
+    result, _ = await resolve_paths({relative}, ["/ext/"], client)
+    assert result == {relative: "asset-1"}
 
 
 @respx.mock

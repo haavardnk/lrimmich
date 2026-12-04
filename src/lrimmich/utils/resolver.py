@@ -1,5 +1,6 @@
 import asyncio
 import random
+import unicodedata
 from collections.abc import Callable
 
 import httpx
@@ -10,12 +11,18 @@ from lrimmich.clients.state import StateDB
 CONCURRENCY = 10
 
 
+def normalize_path(path: str) -> str:
+    # macOS can store names decomposed (NFD) while Immich reports them composed
+    # (NFC), so the same path compares unequal unless both sides use one form.
+    return unicodedata.normalize("NFC", path)
+
+
 def map_path(
     relative_path: str, immich_library_path: str, strip: str | None = None
 ) -> str:
     if strip and relative_path.startswith(strip):
         relative_path = relative_path[len(strip) :]
-    return immich_library_path + relative_path
+    return normalize_path(immich_library_path + relative_path)
 
 
 async def _build_immich_index(
@@ -46,7 +53,7 @@ async def _build_immich_index(
             if on_progress:
                 on_progress(done, total)
             return [
-                (a.get("originalPath", ""), a["id"])
+                (normalize_path(a.get("originalPath", "")), a["id"])
                 for a in assets
                 if a.get("originalPath") and not a.get("isTrashed", False)
             ]
@@ -128,7 +135,7 @@ async def spot_check_cache(
         if not asset or asset.get("isTrashed", False):
             invalid.append(rp)
             continue
-        actual_path = asset.get("originalPath", "")
+        actual_path = normalize_path(asset.get("originalPath", ""))
         matched = any(actual_path == map_path(rp, lp, strip) for lp in library_paths)
         if not matched:
             invalid.append(rp)

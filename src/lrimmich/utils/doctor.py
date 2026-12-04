@@ -9,7 +9,7 @@ from lrimmich.clients.catalog import connect
 from lrimmich.clients.immich import ImmichClient
 from lrimmich.clients.state import StateDB, state_path_for_catalog
 from lrimmich.utils.config import Config
-from lrimmich.utils.resolver import map_path
+from lrimmich.utils.resolver import map_path, normalize_path
 
 MIN_IMMICH_MAJOR = 3
 
@@ -115,7 +115,7 @@ async def check_path_mapping(
             expected_folder = expected.rsplit("/", 1)[0]
             assets = await client.get_folder_assets(expected_folder)
             for asset in assets:
-                if asset.get("originalPath", "") == expected:
+                if normalize_path(asset.get("originalPath", "")) == expected:
                     return CheckResult("path_mapping", True, f"Verified: {expected}")
         return CheckResult(
             "path_mapping",
